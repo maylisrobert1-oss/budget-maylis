@@ -28,7 +28,7 @@ Ce fichier permet à quelqu'un (ou à Claude) de reprendre l'appli sans l'histor
 
 Cinq onglets, une question chacun. Un écran porte un seul grand chiffre ; le détail s'ouvre en touchant une ligne (page poussée).
 
-1. **Ce mois-ci** (combien je peux encore dépenser) : budget qui reste et par jour, ou « Mois terminé · budget non dépensé » avec le bouton pour importer le relevé suivant. Alerte « opérations à classer ». Puis « Où tu en es » : quatre groupes (Obligations, Plaisir, Dépenses rares, Charges fixes), chacun ouvre sa page de détail. Uniquement des euros.
+1. **Ce mois-ci** (combien je peux encore dépenser) : « Tu peux dépenser », calculé à partir du solde du compte (voir Règles de calcul), et par jour, la jauge du budget, puis la ligne « Sur ton compte » qui ouvre le calcul ligne par ligne, l'épargne du mois à garder et le coussin. Sans solde dans les relevés, l'ancien chiffre (budget qui reste) le remplace ; mois terminé : « Mois terminé · budget non dépensé » avec le bouton pour importer le relevé suivant. Alerte « opérations à classer ». Puis « Où tu en es » : quatre groupes (Obligations, Plaisir, Dépenses rares, Charges fixes), chacun ouvre sa page de détail. Uniquement des euros.
 2. **Épargne** (combien dois-je virer aujourd'hui) : « À virer aujourd'hui » = somme des restes à virer des 3 derniers mois terminés. Puis « Mois par mois » : le mois en cours (gris, prévu) et les 3 derniers mois terminés ; chaque mois ouvre son calcul, ses virements comptés et ses retraits. Puis **Et si…** (4 projections ; une réponse vide est remplacée par une hypothèse affichée en bleu).
 3. **Patrimoine** (ce que j'ai et dois) : valeur nette = livrets + PEA − crédit voiture, puis les comptes, chacun modifiable.
 4. **Opérations** : recherche, filtres ce mois-ci / mois dernier / tout, « à classer », reclassement par une feuille (option « toujours classer ce marchand ici » ; pour un virement d'épargne, « Compte pour » un autre mois de la liste).
@@ -61,6 +61,7 @@ Un point rouge sur l'onglet Épargne signale un mois terminé avec un reste à v
   reglages: {
     salaire_ref, aides: [{ id, nom, montant }], jour_debut,      // jour de paie : le mois va de ce jour au jour d'avant
     epargne_min, epargne_obj, compte_min,                         // fractions (0,1 = 10 %) et euros ; compte_min n'est plus affiché
+    coussin,                                                     // somme toujours gardée sur le compte, retirée de « Tu peux dépenser » (défaut 0)
     objectifs_depuis: 'AAAA-MM', fenetre: 12,                    // fenêtre de la moyenne glissante
     revenus_depuis: 'AAAA-MM'                                    // facultatif : mois où les revenus ont changé (voir « Base des pourcentages »)
   },
@@ -109,6 +110,7 @@ Un import ne reclasse jamais une opération déjà connue (clé date + libellé 
 - **Revenus du mois** : ce qui est vraiment arrivé (salaire, aides, CAF), et tant que la paie ou l'aide n'est pas arrivée, le montant de référence.
 - **À mettre de côté** = revenus du mois − charges fixes − dépenses des postes − dépenses rares. Pendant le mois, le budget non dépensé compte au prorata des jours restants ; le dernier jour, c'est le réel exact. Il doit correspondre à la variation du compte courant, plus les virements vers l'épargne.
 - **Reste / budget non dépensé** = budget total − tout le dépensé (un dépassement sur un poste réduit le reste).
+- **Tu peux dépenser** (`disponible`) : solde du dernier relevé − paie du mois suivant déjà arrivée (avant le jour de paie) + revenus du mois encore attendus − charges fixes encore attendues − épargne des mois terminés à virer (`a_virer`) − épargne du mois à garder − coussin. Épargne du mois à garder = revenus du mois − charges fixes − budgets des postes − dépenses rares déjà faites − déjà viré, jamais négative : une dépense rare sort de l'épargne du mois, pas de ce chiffre. Quand rien d'autre ne passe sur le compte, il vaut le reste du budget ; l'argent en plus sur le compte s'y ajoute, un achat hors budget le baisse. Pas de chiffre sans solde, avec un solde d'avant le début du mois, ni quand le mois est terminé. Les lignes sont arrondies une à une (`Moteur.entiers`) et le grand chiffre est leur somme.
 - **Réel moyen et mois dernier** (`repartition`) : mêmes mois que les budgets, mêmes exclusions. La réserve et « Ma répartition » partent de cette moyenne réelle. Les projections prennent les dépenses réelles moyennes et la base des revenus (donc `revenus_depuis` s'il est réglé).
 - **Épargne par mois** (`epargneParMois`) : le mois en cours s'il n'est pas terminé, puis les 3 derniers mois terminés. Un mois est terminé dès que le relevé couvre son dernier jour ; il est alors recalculé sur les opérations jusqu'à cette date, donc définitif. « Déjà viré » = les envois vers l'épargne rattachés au mois (`mois_epargne`, sinon le mois budgétaire de sa date). Les retraits ne comptent pas (montrés à part). Reste à virer = à mettre de côté − déjà viré, jamais négatif. Un mois négatif n'a rien à virer ; rien ne se reporte.
 - **Épargne (comptes)** : valeur saisie à une date, puis virements vus sur le compte courant (envois et retraits, à leur date réelle). Les livrets sont regroupés (les virements ne disent pas lequel).
@@ -131,7 +133,7 @@ Les données existent seulement sur l'appareil. Pour corriger un classement ou u
 
 ## Tester en local
 
-Servir le dossier avec un serveur statique, par exemple `python -m http.server 8767`, puis ouvrir `http://localhost:8767/`. Le service worker n'est enregistré qu'en HTTPS : en local, pas de cache à vider. Pour charger des données de test, les écrire dans `localStorage['budget-maylis']` (format ci-dessus) ou importer une sauvegarde. Vérifier sur une largeur d'iPhone (375 px), en clair et en sombre.
+Servir le dossier avec un serveur statique, par exemple `python -m http.server 8767`, puis ouvrir `http://localhost:8767/`. Le service worker n'est enregistré qu'en HTTPS : en local, pas de cache à vider. Pour charger des données de test, les écrire dans `localStorage['budget-maylis']` (format ci-dessus) ou importer une sauvegarde. Vérifier sur une largeur d'iPhone (375 px), en clair et en sombre. Style iOS 26 (clair et sombre gardés) : halo de couleur par onglet (`body[data-tab]`, chaud sur Ce mois-ci si `data-etat="trop"`), cartes en verre (`--verre`), dégradé `--grad` sur le grand chiffre, les boutons et les puces, chiffres arrondis. L'appli ne passe pas sous l'encoche : `black-translucent` écrit l'heure en blanc, illisible en thème clair.
 
 ## Mettre en ligne
 

@@ -265,6 +265,45 @@
   egal('mois négatif : rien à virer', epM(epNeg, '2026-05').reste, 0);
   egal('mois négatif : marqué', epM(epNeg, '2026-05').negatif, true);
 
+  // ---------- Tu peux dépenser ----------
+  // Premier mois suivi : rien à virer des mois d'avant. 300 € restaient sur le compte avant la paie (le coussin).
+  dans('Tu peux dépenser (à partir du solde)');
+  let k = 5000;
+  const opd = (date, libelle, montant, poste) => ({ id: ++k, date, libelle, montant, cat: '', poste, src: 'test' });
+  const opsJuin = [
+    opd('2026-06-10', 'VIR SEPA EMPLOYEUR FICTIF', 2000, 'salaire'),
+    opd('2026-06-12', 'PRLV SEPA BAILLEUR FICTIF', -600, 'loyer'),
+    opd('2026-06-12', 'CARTE 11/06/26 SUPERMARCHE FICTIF CB*0000', -100, 'courses')
+  ];
+  const juin = (plus, ajout, soldeEnPlus, exp) => Object.assign({
+    format: 'budget-maylis', version: 1,
+    reglages: { salaire_ref: 2000, aides: [{ id: 'famille', nom: 'Famille', montant: 200 }], jour_debut: 10, coussin: 300 },
+    fixes: [{ id: 'loyer', nom: 'Loyer', montant: 600 }, { id: 'abonnements', nom: 'Abonnements', montant: 20 }],
+    objectifs_depart: { courses: 300, restos: 120 },
+    regles: [], regles_perso: [], operations: opsJuin.concat(ajout || []),
+    soldes: { [exp || '2026-06-20']: 1600 + (soldeEnPlus || 0) }, export: exp || '2026-06-20', migrations: ['abonnements-libelle']
+  }, plus || {});
+  const dj = M.disponible(juin());
+  const lg = (d, id) => d.lignes.find((l) => l.id === id).montant;
+  proche('revenus encore attendus : l’aide pas encore arrivée', dj.attendus, 200);
+  proche('charges fixes encore attendues : l’abonnement', dj.fixes, 20);
+  proche('épargne du mois à garder = 2200 − 620 − 420 de budgets', dj.epargne.garder, 1160);
+  proche('rien ne passe à côté du budget : il vaut le budget qui reste', dj.valeur, M.calculer(juin()).mois.reste);
+  proche('le chiffre est la somme de ses lignes', dj.valeur, somme(dj.lignes.map((l) => l.montant)));
+  proche('le coussin est retiré', M.disponible(juin({ reglages: Object.assign({}, juin().reglages, { coussin: 0 }) })).valeur, 620);
+  proche('une dépense rare sort de l’épargne du mois, pas du chiffre', M.disponible(juin({}, [opd('2026-06-15', 'CARTE 14/06/26 FLEURISTE FICTIF CB*0000', -80, 'cadeaux')], -80)).valeur, 320);
+  proche('un virement vers l’épargne ne change pas le chiffre', M.disponible(juin({}, [opd('2026-06-16', 'VIR VIREMENT VERS LIVRET A', -500, 'epargne')], -500)).valeur, 320);
+  proche('l’aide arrivée ne change pas le chiffre', M.disponible(juin({}, [opd('2026-06-14', 'VIR SEPA FAMILLE FICTIVE', 200, 'aides')], 200)).valeur, 320);
+  proche('un dépassement le fait passer sous zéro', M.disponible(juin({}, [opd('2026-06-17', 'CARTE 16/06/26 SUPERMARCHE FICTIF CB*0000', -400, 'courses')], -400)).valeur, -80);
+  const dPaie = M.disponible(juin({}, [opd('2026-07-07', 'VIR SEPA EMPLOYEUR FICTIF', 2000, 'salaire')], 2000, '2026-07-07'));
+  proche('paie de juillet arrivée avant le 10 : elle sort du chiffre', lg(dPaie, 'suivant'), -2000);
+  proche('paie de juillet arrivée avant le 10 : le chiffre ne bouge pas', dPaie.valeur, 320);
+  egal('paie de juillet : la ligne le dit', dPaie.lignes.find((l) => l.id === 'suivant').libelle, 'Paie de juillet déjà arrivée');
+  egal('sans solde dans les relevés : pas de chiffre', M.disponible(juin({ soldes: {} })), null);
+  egal('mois terminé : pas de chiffre', M.disponible(juin({}, [], 0, '2026-07-09')), null);
+  const dMai = M.disponible(donnees({ soldes: { '2026-06-20': 5000 } }));
+  proche('mois d’avant à virer : retirés du chiffre', lg(dMai, 'a_virer'), -M.epargneParMois(donnees()).a_virer);
+
   dans('Affichage : euros entiers et noms courts');
   egal('entiers : le total est l’arrondi de la somme', M.entiers([293.6, 394.6]).join('+'), '294+394');
   egal('entiers : la somme des lignes vaut le total', somme(M.entiers([10.4, 20.4, 30.4, 0.4])), 62);

@@ -108,7 +108,7 @@
   };
   const liste = (rows, nu) => { const l = el('div', 'v-liste' + (nu ? ' nu' : '')); l.append(...rows); return l; };
   const section = (titre, droite) => { const h = el('h2', 'v-section'); h.append(el('span', '', titre)); if (droite) h.append(el('small', '', droite)); return h; };
-  const barre = (part, couleur, repere) => { const b = el('div', 'v-barre'), i = el('i'); i.style.width = Math.max(0, Math.min(100, part * 100)) + '%'; i.style.background = couleur; b.append(i); if (repere !== undefined && repere !== null) { const m = el('b'); m.style.left = Math.min(99, repere * 100) + '%'; b.append(m); } return b; };
+  const barre = (part, couleur, repere) => { const b = el('div', 'v-barre'), i = el('i'); i.style.width = Math.max(0, Math.min(100, part * 100)) + '%'; i.style.setProperty('--b', couleur); b.append(i); if (repere !== undefined && repere !== null) { const m = el('b'); m.style.left = Math.min(99, repere * 100) + '%'; b.append(m); } return b; };
   const note = (t) => el('p', 'v-note', t);
 
   // ---------- Navigation ----------
@@ -117,6 +117,7 @@
     if (!tabs.some((t) => t.dataset.tab === nom)) nom = 'mois';
     tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === nom)));
     document.querySelectorAll('.bm-page').forEach((p) => { p.hidden = p.id !== nom; });
+    document.body.dataset.tab = nom;
     ajuster();
   };
   const onglet = (n) => { document.querySelector('.bm-tab[data-tab="' + n + '"]').click(); };
@@ -367,18 +368,33 @@
     $('v-mois-titre').textContent = cap(nomMois(mc));
     $('v-mois-sous').textContent = 'Du ' + M.dateCourte(c.debut) + ' au ' + M.dateCourte(c.fin) + (c.exp ? ' · relevé du ' + M.dateCourte(c.exp) : '');
 
-    const h = el('div', 'v-carte v-heros'), trop = m.reste < 0;
-    h.append(el('div', 'lab', m.fini ? 'Mois terminé · ' + (trop ? 'budget dépassé de' : 'budget non dépensé') : trop ? 'Budget dépassé de' : 'Il te reste à dépenser'));
-    h.append(el('div', 'montant' + (trop ? ' neg' : ''), eur(Math.abs(m.reste))));
-    if (m.fini) h.append(el('div', 'lab', eur(m.D) + ' dépensés sur ' + eur(m.B) + ' de budget'));
-    else h.append(el('div', 'lab', trop ? 'Le mois se termine le ' + M.dateCourte(c.fin) : 'soit ' + eur(Math.round(m.reste / c.mois.joursRestants)) + ' par jour jusqu’au ' + M.dateCourte(c.fin)));
-    const j = barre(m.B > 0 ? m.D / m.B : 0, trop ? 'var(--red)' : 'var(--blue)', m.fini ? null : c.ecoules / c.nbJours); j.classList.add('grande'); h.append(j);
-    if (m.fini) {
-      const b = el('button', 'app-btn primary v-bouton', 'Importer le relevé de ' + nomMois(M.moisDecale(mc, 1))); b.type = 'button'; b.onclick = () => $('app-file').click(); h.append(b);
+    const x = chiffreDispo(), h = el('div', 'v-carte v-heros');
+    if (x) {
+      // Le grand chiffre part du solde du compte ; ses lignes sont arrondies une à une et il est leur somme, comme dans sa page
+      const trop = x.total < 0, jours = x.d.jours;
+      document.body.dataset.etat = trop ? 'trop' : 'ok';
+      h.append(el('div', 'lab', trop ? 'Tu as dépassé de' : 'Tu peux dépenser'), el('div', 'montant' + (trop ? ' neg' : ''), eur(Math.abs(x.total))));
+      h.append(el('div', 'lab', trop ? 'Ce qui dépasse sera pris sur ton épargne' : 'soit ' + eur(Math.round(x.total / jours)) + ' par jour jusqu’au ' + M.dateCourte(c.fin)));
+      const j = barre(m.B > 0 ? m.D / m.B : 0, m.reste < 0 ? 'var(--red)' : 'var(--blue)', c.ecoules / c.nbJours); j.classList.add('grande'); h.append(j);
+      const jl = el('div', 'v-entre'); jl.append(el('span', '', eur(m.D) + ' dépensés'), el('span', '', 'sur ' + eur(m.B) + ' de budget')); h.append(jl);
+      const k = el('button', 'v-compte'); k.type = 'button'; k.onclick = pageDispo;
+      const dr = el('span', '', eur(x.n[0])); dr.append(dessin('chev', 14)); k.append(el('span', '', 'Sur ton compte'), dr); h.append(k);
+      out.push(h);
     } else {
-      const jl = el('div', 'v-entre'); jl.append(el('span', '', eur(m.D) + ' dépensés'), el('span', '', 'sur ' + eur(m.B))); h.append(jl);
+      const trop = m.reste < 0;
+      document.body.dataset.etat = trop ? 'trop' : 'ok';
+      h.append(el('div', 'lab', m.fini ? 'Mois terminé · ' + (trop ? 'budget dépassé de' : 'budget non dépensé') : trop ? 'Budget dépassé de' : 'Il te reste à dépenser'));
+      h.append(el('div', 'montant' + (trop ? ' neg' : ''), eur(Math.abs(m.reste))));
+      if (m.fini) h.append(el('div', 'lab', eur(m.D) + ' dépensés sur ' + eur(m.B) + ' de budget'));
+      else h.append(el('div', 'lab', trop ? 'Le mois se termine le ' + M.dateCourte(c.fin) : 'soit ' + eur(Math.round(m.reste / c.mois.joursRestants)) + ' par jour jusqu’au ' + M.dateCourte(c.fin)));
+      const j = barre(m.B > 0 ? m.D / m.B : 0, trop ? 'var(--red)' : 'var(--blue)', m.fini ? null : c.ecoules / c.nbJours); j.classList.add('grande'); h.append(j);
+      if (m.fini) {
+        const b = el('button', 'app-btn primary v-bouton', 'Importer le relevé de ' + nomMois(M.moisDecale(mc, 1))); b.type = 'button'; b.onclick = () => $('app-file').click(); h.append(b);
+      } else {
+        const jl = el('div', 'v-entre'); jl.append(el('span', '', eur(m.D) + ' dépensés'), el('span', '', 'sur ' + eur(m.B))); h.append(jl);
+      }
+      out.push(h);
     }
-    out.push(h);
 
     const af = [];
     if (c.nc) af.push(ligne({ ic: 'etiquette', ton: 'var(--orange)', titre: c.nc + ' opération' + (c.nc > 1 ? 's' : '') + ' à classer', chev: true, clic: () => { Object.assign(filtre, { poste: '', mois: '', aClasser: true, limite: 150 }); onglet('operations'); dessinerOps(); } }));
@@ -398,6 +414,48 @@
     $('v-mois').replaceChildren(...out);
   };
 
+  // « Tu peux dépenser » : euros entiers des lignes, le total est leur somme
+  const chiffreDispo = () => {
+    const d = M.disponible(bundle, calc, EPM()); if (!d) return null;
+    const n = M.entiers(d.lignes.map((l) => l.montant));
+    return { d, n, total: som(n) };
+  };
+  const signeEur = (v) => (v < 0 ? '−' : '+') + eur(Math.abs(v));
+  // Le calcul ligne par ligne, puis l'épargne du mois à garder, puis le coussin
+  const pageDispo = () => pousser({
+    retour: () => cap(nomMois(C().mc)), titre: () => 'Tu peux dépenser',
+    sous: () => { const x = chiffreDispo(); return x ? 'Relevé du ' + M.dateCourte(x.d.date) : ''; },
+    corps: () => {
+      const x = chiffreDispo(); if (!x) return [note('Importe un relevé récent pour voir ce calcul.')];
+      const d = x.d, out = [];
+      const rows = d.lignes.map((l, i) => ({ l, v: x.n[i] })).filter((y, i) => i === 0 || y.v !== 0)
+        .map((y, i) => ligne({ titre: y.l.libelle, val: i === 0 ? eur(y.v) : signeEur(y.v) }));
+      rows.push(ligne({ titre: x.total < 0 ? 'Dépassé de' : 'Tu peux dépenser', val: eur(Math.abs(x.total)), valCls: x.total < 0 ? 'neg' : '', total: true }));
+      const l1 = liste(rows); l1.classList.add('v-calc'); out.push(l1);
+      out.push(note('Quand rien d’autre ne passe sur ton compte, ce chiffre vaut ton budget qui reste. L’argent qui y est en plus (une rentrée, un mois d’avant mieux fini) s’y ajoute ; un achat hors budget le baisse.'));
+      // L'épargne du mois à garder : même lecture que la page du mois dans Épargne
+      const e = d.epargne, ne = M.entiers([e.revenus, -e.fixes, -e.budgets, -e.rares, -e.vire]), g = Math.max(0, som(ne));
+      const nm = nomMois(C().mc), de = /^[aeiou]/.test(nm) ? 'd’' : 'de ';
+      out.push(section('Épargne ' + de + nm + ' à garder'));
+      const r2 = [
+        ligne({ titre: 'Revenus du mois', val: eur(ne[0]) }),
+        ligne({ titre: 'Charges fixes', val: signeEur(ne[1]) }),
+        ligne({ titre: 'Budgets des postes', val: signeEur(ne[2]) })
+      ];
+      if (ne[3]) r2.push(ligne({ titre: 'Dépenses rares faites', val: signeEur(ne[3]) }));
+      if (ne[4]) r2.push(ligne({ titre: 'Déjà viré vers l’épargne', val: signeEur(ne[4]) }));
+      r2.push(ligne({ titre: 'À garder', val: eur(g), total: true }));
+      const l2 = liste(r2); l2.classList.add('v-calc'); out.push(l2);
+      out.push(note(som(ne) < 0 ? 'Le mois ne laisse rien à garder : ce qui manque est déjà retiré du chiffre.' : 'Ce que le mois laisse si chaque poste reste dans son budget. Une dépense rare sort de cette épargne, pas de ce que tu peux dépenser.'));
+      out.push(section('Réglage'), liste([ligne({ ic: 'bouee', ton: 'var(--teal)', titre: 'Coussin à garder', val: eur(d.coussin), chev: true,
+        clic: () => saisir('Coussin à garder', 'Somme que tu gardes toujours sur ton compte. Elle n’est ni à dépenser, ni à épargner.', [{ lib: 'Montant (€)', valeur: d.coussin }], ([v]) => {
+          if (v === null) v = 0; if (!(v >= 0)) return 'Tape un montant positif ou 0.';
+          reglage('coussin', Math.round(v * 100) / 100, 'Coussin : ' + eur(v) + ' gardés sur le compte.');
+        }) })]));
+      out.push(note('Ce chiffre part du solde de ton dernier relevé. Importe un relevé récent pour qu’il soit juste.'));
+      return out;
+    }
+  });
   // Détail d'un groupe : ses postes, lus comme le groupe
   const pageGroupe = (g) => pousser({
     retour: () => cap(nomMois(C().mc)), titre: () => GROUPES[g][0],
