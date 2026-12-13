@@ -515,6 +515,48 @@
     return { mois: liste, a_virer: r2(termines.reduce((s, x) => s + x.reste, 0)) };
   }
 
+  // ---------- Tu peux dépenser : à partir du solde du compte ----------
+  // Solde du dernier relevé, plus les revenus encore attendus ce mois-ci, moins les charges fixes encore attendues,
+  // l'épargne des mois terminés encore à virer, l'épargne du mois à garder et le coussin.
+  // Épargne du mois à garder = revenus du mois − charges fixes − budgets des postes − dépenses rares déjà faites − déjà viré (jamais négative) :
+  // une dépense rare sort de l'épargne du mois, pas de ce chiffre. Quand rien d'autre ne passe sur le compte, il vaut le budget qui reste.
+  // Une paie arrivée avant le jour de paie compte pour le mois suivant : elle sort du chiffre.
+  // null sans solde dans les relevés, avec un solde d'avant le début du mois, ou quand le mois est terminé.
+  function disponible(bundle, c, ep) {
+    c = c || calculer(bundle);
+    const soldes = bundle.soldes || {}, jS = Object.keys(soldes).sort();
+    if (!jS.length || c.ecoules >= c.nbJours) return null;
+    const d0 = jS[jS.length - 1];
+    if (d0 < c.debut) return null;
+    ep = ep || epargneParMois(bundle, c);
+    const ops = c.operations, somme = (a) => a.reduce((s, x) => s + x, 0);
+    const solde = Number(soldes[d0]);
+    const suivant = r2(somme(ops.filter((o) => o.mois > c.mc && o.date <= d0).map((o) => Number(o.montant))));
+    const recu = (p) => Math.max(0, somme(ops.filter((o) => o.mois === c.mc && o.poste === p).map((o) => Number(o.montant))));
+    const attendus = r2(Math.max(0, c.mois.revenus - recu('salaire') - recu('aides') - recu('caf')));
+    const fixes = r2(somme(c.fixes.map((f) => Math.max(0, f.reste))));
+    const budgets = r2(somme(c.variables.map((v) => v.objectif)));
+    const rares = r2(somme(c.enveloppes.map((e) => e.depense_mois)));
+    const prevue = r2(c.mois.revenus - c.mois.fixes - budgets - rares);
+    const garder = r2(Math.max(0, prevue - c.mois.vire));
+    const coussin = Math.max(0, Number((bundle.reglages || {}).coussin) || 0);
+    const nomSuiv = moisNom(moisDecale(c.mc, 1)), nomMc = moisNom(c.mc);
+    const lignes = [
+      { id: 'solde', libelle: 'Sur ton compte le ' + dateCourte(d0), montant: solde },
+      { id: 'suivant', libelle: 'Paie ' + (/^[aeiouo]/.test(nomSuiv) ? 'd’' : 'de ') + nomSuiv + ' déjà arrivée', montant: -suivant },
+      { id: 'revenus', libelle: 'Revenus encore attendus', montant: attendus },
+      { id: 'fixes', libelle: 'Charges fixes encore attendues', montant: -fixes },
+      { id: 'a_virer', libelle: 'Épargne des mois terminés à virer', montant: -ep.a_virer },
+      { id: 'epargne', libelle: 'Épargne ' + (/^[aeiouo]/.test(nomMc) ? 'd’' : 'de ') + nomMc + ' à garder', montant: -garder },
+      { id: 'coussin', libelle: 'Coussin', montant: -coussin }
+    ];
+    return {
+      date: d0, solde, suivant, attendus, fixes, a_virer: ep.a_virer, coussin,
+      epargne: { revenus: c.mois.revenus, fixes: c.mois.fixes, budgets, rares, prevue, vire: c.mois.vire, garder },
+      lignes, valeur: r2(somme(lignes.map((l) => l.montant))), jours: c.mois.joursRestants, fin: c.fin
+    };
+  }
+
   // ---------- Projections (questions facultatives : ce qui manque prend une hypothèse) ----------
   const val = (x) => (x === '' || x === null || x === undefined || !isFinite(Number(x)) ? null : Number(x));
   const choix = (x, def) => { const v = val(x); return v === null ? { v: def, hyp: true } : { v, hyp: false }; };
@@ -630,6 +672,6 @@
     return faites.size === (bundle.migrations || []).length ? bundle : Object.assign({}, b, { migrations: [...faites] });
   }
 
-  const api = { migrer, lireExport, importer, reclasser, calculer, projeter, lireZip, catalogue, marchand, nomLisible, nomCourt, entiers, epargneParMois, dateAchat, moisDe, moisLabel, moisDecale, dateCourte, frDate, FAMILLES, VARIABLES, ENVELOPPES };
+  const api = { migrer, lireExport, importer, reclasser, calculer, disponible, projeter, lireZip, catalogue, marchand, nomLisible, nomCourt, entiers, epargneParMois, dateAchat, moisDe, moisLabel, moisDecale, dateCourte, frDate, FAMILLES, VARIABLES, ENVELOPPES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Moteur = api;
 })(typeof window !== 'undefined' ? window : globalThis);
