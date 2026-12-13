@@ -230,6 +230,15 @@ button.v-ligne:active { background: var(--fill); }
 .app-dlg input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--c1); }
 .app-dlg .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 4px; }
 .app-err { color: var(--red) !important; }
+/* Feuille « Changer le poste » : postes listés dans la feuille, coche sur le choix */
+.cl-fam { font: 600 13px var(--sf) !important; color: var(--fg2); margin: 8px 4px 0 !important; }
+.cl-postes .v-liste { margin-bottom: 4px; }
+.cl-postes .v-ligne { min-height: 48px; padding: 7px 16px; }
+.cl-ok { flex: none; color: var(--c1); visibility: hidden; }
+.cl-postes .v-ligne.on .cl-ok { visibility: visible; }
+.cl-postes .v-ligne.on .v-txt > b { font-weight: 600; }
+.cl-mois-bloc { display: grid; gap: 10px; }
+.cl-mois-bloc .v-filtres { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   body { transition: none; }

@@ -298,34 +298,45 @@
 
   // ---------- Reclassement d'une opération ----------
   let opId = null;
-  const dClasse = dialogue('<h2>Changer le poste</h2><p id="cl-op"></p><select id="cl-poste" aria-label="Poste"></select>' +
-    '<div id="cl-mois-bloc" style="display:grid;gap:8px"><label for="cl-mois">Compte pour</label><select id="cl-mois"></select></div>' +
+  // Pas de liste déroulante : sur iPhone (iOS 27), son menu ne s'ouvrait pas dans la feuille. Les postes sont listés dans la feuille même.
+  const dClasse = dialogue('<h2>Changer le poste</h2><p id="cl-op"></p><div id="cl-postes" class="cl-postes" role="radiogroup" aria-label="Poste"></div>' +
+    '<div id="cl-mois-bloc" class="cl-mois-bloc"><p class="cl-fam">Compte pour</p><div id="cl-mois" class="v-filtres" role="radiogroup" aria-label="Mois"></div></div>' +
     '<label><input type="checkbox" id="cl-tout"> <span id="cl-tout-txt"></span></label>' + boutons('Enregistrer'), () => {
     if (opId === null) return;
-    const p = $('cl-poste').value, nomP = (M.catalogue(bundle).find((x) => x.id === p) || {}).nom || p;
-    const mEp = p === 'epargne' ? $('cl-mois').value : '';
+    const p = choix.poste, nomP = (M.catalogue(bundle).find((x) => x.id === p) || {}).nom || p;
+    const mEp = p === 'epargne' ? choix.mois : '';
     if (page) fermerPage();
     changer(M.reclasser(bundle, opId, p, $('cl-tout').checked, mEp), mEp ? 'Virement compté pour ' + nomMois(mEp) + '.' : 'Opération classée en « ' + nomP + ' ».');
   });
-  $('cl-poste').addEventListener('change', () => { $('cl-mois-bloc').hidden = $('cl-poste').value !== 'epargne'; });
+  const choix = { poste: '', mois: '' };
+  const FAM_FEUILLE = [['variable', 'Postes du mois'], ['enveloppe', 'Dépenses rares'], ['fixe', 'Charges fixes'], ['revenu', 'Revenus'], ['autre', 'Autres']];
+  // Coche le choix courant ; « Compte pour » n'apparaît que pour un virement d'épargne
+  const marquerChoix = () => {
+    dClasse.querySelectorAll('#cl-postes [data-poste]').forEach((b) => { const on = b.dataset.poste === choix.poste; b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on); });
+    dClasse.querySelectorAll('#cl-mois [data-mois]').forEach((b) => { const on = b.dataset.mois === choix.mois; b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on); });
+    $('cl-mois-bloc').hidden = choix.poste !== 'epargne';
+  };
   const reclasserOp = (o) => {
-    opId = o.id;
+    opId = o.id; choix.poste = o.poste; choix.mois = o.mois_epargne || '';
     $('cl-op').textContent = M.frDate(o.date) + ' · ' + o.libelle + ' · ' + eur2(o.montant);
-    const sel = $('cl-poste'); sel.replaceChildren();
-    const cat = M.catalogue(bundle);
-    Object.keys(M.FAMILLES).forEach((fam) => {
-      const g = document.createElement('optgroup'); g.label = M.FAMILLES[fam];
-      cat.filter((p) => p.famille === fam).forEach((p) => { const op = new Option(p.nom, p.id); if (o.poste === p.id) op.selected = true; g.append(op); });
-      sel.append(g);
+    const cat = M.catalogue(bundle), blocs = [];
+    FAM_FEUILLE.forEach(([fam, nom]) => {
+      const l = cat.filter((p) => p.famille === fam); if (!l.length) return;
+      blocs.push(el('p', 'cl-fam', nom), liste(l.map((p) => {
+        const r = ligne({ ic: p.ic, ton: tonDe(p), titre: p.nom, clic: () => { choix.poste = p.id; marquerChoix(); } });
+        r.dataset.poste = p.id; r.setAttribute('role', 'radio'); const ok = el('span', 'cl-ok'); ok.append(dessin('ok', 18)); r.append(ok); return r;
+      })));
     });
+    $('cl-postes').replaceChildren(...blocs);
     // Mois proposés : automatique (le mois de sa date), puis les mois de l'onglet Épargne
-    const ms = $('cl-mois'); ms.replaceChildren(new Option('Automatique : ' + nomMois(o.mois), ''));
     const cles = EPM().mois.map((x) => x.cle); if (o.mois_epargne && !cles.includes(o.mois_epargne)) cles.push(o.mois_epargne);
-    cles.filter((k) => k !== o.mois || o.mois_epargne === k).forEach((k) => { const opt = new Option(cap(nomMois(k)), k); if (o.mois_epargne === k) opt.selected = true; ms.append(opt); });
-    $('cl-mois-bloc').hidden = o.poste !== 'epargne';
+    const puce = (k, t) => { const b = el('button', 'v-puce', t); b.type = 'button'; b.dataset.mois = k; b.setAttribute('role', 'radio'); b.onclick = () => { choix.mois = k; marquerChoix(); }; return b; };
+    $('cl-mois').replaceChildren(puce('', 'Automatique : ' + nomMois(o.mois)), ...cles.filter((k) => k !== o.mois || o.mois_epargne === k).map((k) => puce(k, cap(nomMois(k)))));
     $('cl-tout').checked = false;
     $('cl-tout-txt').textContent = 'Toujours classer « ' + M.nomLisible(o.libelle) + ' » ici';
+    marquerChoix();
     ouvrirDlg(dClasse);
+    dClasse.scrollTop = 0;
   };
 
   // ========== Chiffres du mois, tels qu'ils sont affichés ==========
