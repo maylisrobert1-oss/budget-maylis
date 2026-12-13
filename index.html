@@ -212,8 +212,9 @@ button.v-ligne:active { background: var(--fill); }
 /* Feuilles qui montent du bas */
 .app-dlg { position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; border: 0; border-radius: 32px 32px 0 0;
   padding: 8px 16px calc(20px + var(--bas)); color: var(--fg); font-family: var(--sf); overscroll-behavior: contain;
-  background: radial-gradient(120% 260px at 24% -50px, var(--glow), transparent 72%) no-repeat, radial-gradient(90% 220px at 96% -30px, var(--glow2), transparent 72%) no-repeat, color-mix(in srgb, var(--bg) 94%, transparent);
-  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); box-shadow: inset 0 .5px 0 var(--glass-edge), 0 -10px 40px rgba(0,0,0,.18);
+  /* Fond plein, sans flou : sur iPhone, le menu d'un <select> ne s'ouvrait plus dans une feuille floutée */
+  background: radial-gradient(120% 260px at 24% -50px, var(--glow), transparent 72%) no-repeat, radial-gradient(90% 220px at 96% -30px, var(--glow2), transparent 72%) no-repeat, var(--bg);
+  box-shadow: inset 0 .5px 0 var(--glass-edge), 0 -10px 40px rgba(0,0,0,.18);
   transition: transform 380ms var(--ease-drawer), overlay 380ms allow-discrete, display 380ms allow-discrete; }
 .app-dlg:not([open]) { transform: translateY(100%); transition-duration: 260ms; }
 @starting-style { .app-dlg[open] { transform: translateY(100%); } }
@@ -225,10 +226,19 @@ button.v-ligne:active { background: var(--fill); }
 .app-dlg h2 { font: 700 20px var(--sf); letter-spacing: -.02em; margin: 0; text-align: center; }
 .app-dlg p { margin: 0; font-size: 15px; color: var(--fg2); overflow-wrap: anywhere; line-height: 1.4; }
 .app-dlg label { display: flex; gap: 8px; align-items: center; font-size: 15px; color: var(--fg2); }
-.app-dlg input[type="text"], .app-dlg input[inputmode], .app-dlg input[type="password"], .app-dlg input[type="month"], .app-dlg select { font: 17px var(--sf); padding: 12px 16px; border: 0; border-radius: 16px; background: var(--verre); box-shadow: var(--verre-bord); color: var(--fg); width: 100%; }
+.app-dlg input[type="text"], .app-dlg input[inputmode], .app-dlg input[type="password"], .app-dlg input[type="month"], .app-dlg select { font: 17px var(--sf); padding: 12px 16px; border: 0; border-radius: 16px; background: var(--card); box-shadow: var(--verre-bord); color: var(--fg); width: 100%; }
 .app-dlg input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--c1); }
 .app-dlg .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 4px; }
 .app-err { color: var(--red) !important; }
+/* Feuille « Changer le poste » : postes listés dans la feuille, coche sur le choix */
+.cl-fam { font: 600 13px var(--sf) !important; color: var(--fg2); margin: 8px 4px 0 !important; }
+.cl-postes .v-liste { margin-bottom: 4px; }
+.cl-postes .v-ligne { min-height: 48px; padding: 7px 16px; }
+.cl-ok { flex: none; color: var(--c1); visibility: hidden; }
+.cl-postes .v-ligne.on .cl-ok { visibility: visible; }
+.cl-postes .v-ligne.on .v-txt > b { font-weight: 600; }
+.cl-mois-bloc { display: grid; gap: 10px; }
+.cl-mois-bloc .v-filtres { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   body { transition: none; }
